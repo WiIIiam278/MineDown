@@ -31,7 +31,6 @@ import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.format.TextFormat;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -151,7 +150,7 @@ public class MineDownParser {
                     code += 32;
                 }
                 Integer rainbowPhase = null;
-                Map<TextFormat, Boolean> encoded = null;
+                Map<Object, Boolean> encoded = null;
                 Option filterOption = null;
                 StringBuilder colorString = new StringBuilder();
                 for (int j = i; j < message.length(); j++) {
@@ -180,7 +179,7 @@ public class MineDownParser {
                     colorString.append(c1);
                 }
                 if (rainbowPhase == null && encoded == null) {
-                    TextFormat format = Util.getFormatFromLegacy(code);
+                    Object format = Util.getFormatFromLegacy(code);
                     if (format != null) {
                         filterOption = Option.LEGACY_COLORS;
                         encoded = new LinkedHashMap<>();
@@ -191,7 +190,7 @@ public class MineDownParser {
                 if (rainbowPhase != null || encoded != null) {
                     if (!isFiltered(filterOption)) {
                         if (encoded != null && encoded.size() == 1) {
-                            Map.Entry<TextFormat, Boolean> single = encoded.entrySet().iterator().next();
+                            Map.Entry<Object, Boolean> single = encoded.entrySet().iterator().next();
                             if (single.getKey() == Util.TextControl.RESET) {
                                 if (builder() == null && ((format() != null && !format().isEmpty()) || (colors() != null && !colors().isEmpty()))) {
                                     builder(Component.text());
@@ -227,7 +226,7 @@ public class MineDownParser {
                             rainbowPhase(rainbowPhase);
                             if (encoded != null) {
                                 Map<TextColor, Boolean> colors = new LinkedHashMap<>();
-                                for (Map.Entry<TextFormat, Boolean> e : encoded.entrySet()) {
+                                for (Map.Entry<Object, Boolean> e : encoded.entrySet()) {
                                     if (e.getKey() instanceof TextColor) {
                                         colors.put((TextColor) e.getKey(), e.getValue());
                                     }
@@ -341,7 +340,7 @@ public class MineDownParser {
             if (!v.startsWith("http://") && !v.startsWith("https://")) {
                 v = "http://" + v;
             }
-            builder.clickEvent(ClickEvent.clickEvent(ClickEvent.Action.OPEN_URL, v));
+            builder.clickEvent(ClickEvent.openUrl(v));
             if (urlHoverText() != null && !urlHoverText().isEmpty()) {
                 builder.hoverEvent(HoverEvent.hoverEvent(HoverEvent.Action.SHOW_TEXT,
                         new MineDown(urlHoverText()).toComponent()
@@ -403,6 +402,7 @@ public class MineDownParser {
         String insertion = null;
         Map<TextDecoration, Boolean> formats = new HashMap<>();
         ClickEvent clickEvent = null;
+        String clickValue = null;
         HoverEvent hoverEvent = null;
 
         int formatEnd = -1;
@@ -414,9 +414,9 @@ public class MineDownParser {
                 rainbowPhase(parsedRainbowPhase);
                 continue;
             } else if (!definition.contains("=")) {
-                Map<TextFormat, Boolean> parsed = parseFormat(definition, "", true);
+                Map<Object, Boolean> parsed = parseFormat(definition, "", true);
                 if (parsed != null && !parsed.isEmpty()) {
-                    for (Map.Entry<TextFormat, Boolean> e : parsed.entrySet()) {
+                    for (Map.Entry<Object, Boolean> e : parsed.entrySet()) {
                         if (e.getKey() instanceof TextColor) {
                             if (colors == null) {
                                 colors = new LinkedHashMap<>();
@@ -444,9 +444,9 @@ public class MineDownParser {
             if (definition.toLowerCase(Locale.ROOT).startsWith(COLOR_PREFIX)) {
                 rainbowPhase = parseRainbow(definition, COLOR_PREFIX, lenient());
                 if (rainbowPhase == null) {
-                    Map<TextFormat, Boolean> parsed = parseFormat(definition, COLOR_PREFIX, lenient());
+                    Map<Object, Boolean> parsed = parseFormat(definition, COLOR_PREFIX, lenient());
                     colors = new LinkedHashMap<>();
-                    for (Map.Entry<TextFormat, Boolean> e : parsed.entrySet()) {
+                    for (Map.Entry<Object, Boolean> e : parsed.entrySet()) {
                         if (e.getKey() instanceof TextColor) {
                             colors.put((TextColor) e.getKey(), e.getValue());
                         } else if (!lenient()) {
@@ -459,8 +459,8 @@ public class MineDownParser {
             }
 
             if (definition.toLowerCase(Locale.ROOT).startsWith(FORMAT_PREFIX)) {
-                Map<TextFormat, Boolean> parsed = parseFormat(definition, FORMAT_PREFIX, lenient());
-                for (Map.Entry<TextFormat, Boolean> e : parsed.entrySet()) {
+                Map<Object, Boolean> parsed = parseFormat(definition, FORMAT_PREFIX, lenient());
+                for (Map.Entry<Object, Boolean> e : parsed.entrySet()) {
                     if (e.getKey() instanceof TextDecoration) {
                         formats.put((TextDecoration) e.getKey(), e.getValue());
                     } else if (!lenient()) {
@@ -475,11 +475,12 @@ public class MineDownParser {
                 if (!definition.startsWith("http://") && !definition.startsWith("https://")) {
                     definition = "http://" + definition;
                 }
-                clickEvent = ClickEvent.clickEvent(ClickEvent.Action.OPEN_URL, definition);
+                clickEvent = ClickEvent.openUrl(definition);
+                clickValue = definition;
                 continue;
             }
 
-            ClickEvent.Action clickAction = definition.startsWith("/") ? ClickEvent.Action.RUN_COMMAND : null;
+            ClickEvent.Action clickAction = definition.startsWith("/") ? ClickEvent.Action.NAMES.value("run_command") : null;
             HoverEvent.Action hoverAction = null;
             if (definition.toLowerCase(Locale.ROOT).startsWith(HOVER_PREFIX)) {
                 hoverAction = HoverEvent.Action.SHOW_TEXT;
@@ -489,18 +490,19 @@ public class MineDownParser {
                 hoverAction = HoverEvent.Action.NAMES.value(parts[0].toLowerCase(Locale.ROOT));
             } catch (IllegalArgumentException ignored) {
             }
-            try {
-                clickAction = ClickEvent.Action.valueOf(parts[0].toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException ignored) {
+            ClickEvent.Action namedClickAction = ClickEvent.Action.NAMES.value(parts[0].toLowerCase(Locale.ROOT));
+            if (namedClickAction != null) {
+                clickAction = namedClickAction;
             }
 
             String valueStr = getValue(i, parts.length > 1 ? parts[1] : "", defParts, clickAction != null || hoverAction != null);
 
             if (clickAction != null) {
-                if (autoAddUrlPrefix() && clickAction == ClickEvent.Action.OPEN_URL && !valueStr.startsWith("http://") && !valueStr.startsWith("https://")) {
+                if (autoAddUrlPrefix() && "open_url".equals(clickAction.toString()) && !valueStr.startsWith("http://") && !valueStr.startsWith("https://")) {
                     valueStr = "http://" + valueStr;
                 }
-                clickEvent = ClickEvent.clickEvent(clickAction, valueStr);
+                clickEvent = createClickEvent(clickAction, valueStr);
+                clickValue = "change_page".equals(clickAction.toString()) ? String.valueOf(Integer.parseInt(valueStr)) : valueStr;
             } else if (hoverAction == null) {
                 hoverAction = HoverEvent.Action.SHOW_TEXT;
             }
@@ -566,7 +568,7 @@ public class MineDownParser {
                     Component.text()
                             .append(Component.text(clickEvent.action().toString().toLowerCase(Locale.ROOT).replace('_', ' ')))
                             .color(NamedTextColor.BLUE)
-                            .append(Component.text(" " + clickEvent.value())).color(NamedTextColor.WHITE)
+                            .append(Component.text(" " + clickValue)).color(NamedTextColor.WHITE)
                             .build());
         }
 
@@ -580,6 +582,29 @@ public class MineDownParser {
                 .clickEvent(clickEvent)
                 .hoverEvent(hoverEvent)
                 .parse(text);
+    }
+
+    /**
+     * The same actions and errors as Adventure 4's <code>ClickEvent.clickEvent(Action, String)</code>,
+     * which Adventure 5 removed
+     */
+    private static ClickEvent createClickEvent(ClickEvent.Action action, String value) {
+        switch (action.toString()) {
+            case "open_url":
+                return ClickEvent.openUrl(value);
+            case "open_file":
+                return ClickEvent.openFile(value);
+            case "run_command":
+                return ClickEvent.runCommand(value);
+            case "suggest_command":
+                return ClickEvent.suggestCommand(value);
+            case "change_page":
+                return ClickEvent.changePage(Integer.parseInt(value));
+            case "copy_to_clipboard":
+                return ClickEvent.copyToClipboard(value);
+            default:
+                throw new IllegalArgumentException("Action " + action + " does not support string payloads");
+        }
     }
 
     private String getValue(AtomicInteger i, String firstPart, List<String> defParts, boolean hasAction) {
@@ -738,10 +763,10 @@ public class MineDownParser {
      * @param lenient     Whether or not to accept malformed strings
      * @return The parsed color or <code>null</code> if lenient is true and no color was found
      */
-    public static Map<TextFormat, Boolean> parseFormat(String colorString, String prefix, boolean lenient) {
-        Map<TextFormat, Boolean> formats = new LinkedHashMap<>();
+    public static Map<Object, Boolean> parseFormat(String colorString, String prefix, boolean lenient) {
+        Map<Object, Boolean> formats = new LinkedHashMap<>();
         if (prefix.length() + 1 == colorString.length()) {
-            TextFormat format = Util.getFormatFromLegacy(colorString.charAt(prefix.length()));
+            Object format = Util.getFormatFromLegacy(colorString.charAt(prefix.length()));
             if (format == null && !lenient) {
                 throw new IllegalArgumentException(colorString.charAt(prefix.length()) + " is not a valid " + prefix + " char!");
             }
@@ -755,7 +780,7 @@ public class MineDownParser {
                 if (negated) {
                     part = part.substring(1);
                 }
-                TextFormat format;
+                Object format;
                 if (part.charAt(0) == '#') {
                     format = TextColor.fromCSSHexString(part);
                 } else {

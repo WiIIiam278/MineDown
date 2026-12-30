@@ -28,7 +28,6 @@ import net.kyori.adventure.text.ComponentBuilder;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.format.TextFormat;
 
 import java.awt.*;
 import java.util.List;
@@ -187,7 +186,7 @@ public class Util {
      * @param code  The legacy char
      * @return      The TextFormat or null if none found with that char
      */
-    public static TextFormat getFormatFromLegacy(char code) {
+    public static Object getFormatFromLegacy(char code) {
         switch (code) {
             case '0': return NamedTextColor.BLACK;
             case '1': return NamedTextColor.DARK_BLUE;
@@ -220,7 +219,7 @@ public class Util {
      * @param format    The format
      * @return          The legacy color code or null if none found with that char
      */
-    public static char getLegacyFormatChar(TextFormat format) {
+    public static char getLegacyFormatChar(Object format) {
         if (format == TextControl.RESET) {
             return 'r';
         } else if (format instanceof NamedTextColor) {
@@ -398,7 +397,7 @@ public class Util {
         return colors;
     }
 
-    public enum TextControl implements TextFormat {
+    public enum TextControl {
         RESET('r');
 
         private char c;
